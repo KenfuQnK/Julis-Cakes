@@ -66,7 +66,9 @@ export default function RecipeDetailScreen() {
           <View className="absolute inset-x-0 top-0 h-32 bg-black/10" />
           <View className="absolute left-5 right-5 top-14 flex-row items-center justify-between">
             <Pressable
-              onPress={() => router.back()}
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace("/recipes")
+              }
               accessibilityRole="button"
               accessibilityLabel={t("recipes:accessibility.back")}
               className="h-11 w-11 items-center justify-center rounded-full bg-white/90"

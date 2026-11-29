@@ -21,11 +21,43 @@ export const DEFAULT_RECIPE_COVER: RecipeCoverSettings = {
   blur: true,
 };
 
-export const COVER_ZOOM = { min: 1, max: 3 };
+export const COVER_ZOOM = { min: 0.4, max: 3 };
 export const COVER_SHADE = { min: 0.64, max: 0.94 };
 
 export function clampCoverValue(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
+}
+
+function getPositionOffset(
+  value: number,
+  bias: number,
+  limit: number,
+  extra: number,
+) {
+  const normalized = clampCoverValue(value, -1, 1);
+  const base = clampCoverValue(bias + normalized * limit, -limit, limit);
+  const overflow =
+    value < -1 ? (value + 1) * extra : value > 1 ? (value - 1) * extra : 0;
+  return clampCoverValue(base + overflow, -limit - extra, limit + extra);
+}
+
+function getPositionValue(
+  offset: number,
+  bias: number,
+  limit: number,
+  extra: number,
+) {
+  const negativeEdge = getPositionOffset(-1, bias, limit, extra);
+  const positiveEdge = getPositionOffset(1, bias, limit, extra);
+  const bounded = clampCoverValue(
+    offset,
+    negativeEdge - extra,
+    positiveEdge + extra,
+  );
+
+  if (bounded < negativeEdge) return -1 + (bounded - negativeEdge) / extra;
+  if (bounded > positiveEdge) return 1 + (bounded - positiveEdge) / extra;
+  return limit > 0 ? (bounded - bias) / limit : 0;
 }
 
 export function getRecipeCoverHeight(width: number) {
@@ -57,13 +89,22 @@ export function getRecipeCoverLayout(
     freeX > 0 ? (settings.titleSide === "left" ? freeX : -freeX) : 0;
   const limitX = Math.abs(freeX);
   const limitY = Math.abs(freeY);
+  const left =
+    freeX + getPositionOffset(settings.x, biasX, limitX, frame.width * 0.35);
+  const top =
+    freeY + getPositionOffset(settings.y, 0, limitY, frame.height * 0.35);
+  const uncovered =
+    left > 0.5 ||
+    left + width < frame.width - 0.5 ||
+    top > 0.5 ||
+    top + height < frame.height - 0.5;
 
   return {
     width,
     height,
-    left: freeX + clampCoverValue(biasX + settings.x * limitX, -limitX, limitX),
-    top: freeY + settings.y * limitY,
-    blurred: extend && (freeX > 0.5 || freeY > 0.5),
+    left,
+    top,
+    blurred: settings.blur && (extend || uncovered),
   };
 }
 
@@ -83,17 +124,11 @@ export function positionRecipeCover(
   const rangeY = (frame.height - centered.height) / 2;
   const limitX = Math.abs(rangeX);
   const limitY = Math.abs(rangeY);
+  const biasX =
+    rangeX > 0 ? (settings.titleSide === "left" ? rangeX : -rangeX) : 0;
   return {
     ...settings,
-    x:
-      limitX > 0.5
-        ? (clampCoverValue(left, rangeX - limitX, rangeX + limitX) -
-            centered.left) /
-          limitX
-        : settings.x,
-    y:
-      limitY > 0.5
-        ? clampCoverValue((top - centered.top) / limitY, -1, 1)
-        : settings.y,
+    x: getPositionValue(left - rangeX, biasX, limitX, frame.width * 0.35),
+    y: getPositionValue(top - rangeY, 0, limitY, frame.height * 0.35),
   };
 }

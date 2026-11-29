@@ -51,7 +51,6 @@ function getRecipeInput(body: unknown): RecipeInput {
     typeof payload.title !== "string" ||
     !payload.title.trim() ||
     !Array.isArray(payload.ingredients) ||
-    !payload.ingredients.length ||
     !payload.ingredients.every(
       (ingredient) =>
         ingredient &&
@@ -70,7 +69,6 @@ function getRecipeInput(body: unknown): RecipeInput {
         ),
     ) ||
     !Array.isArray(payload.steps) ||
-    !payload.steps.length ||
     !payload.steps.every(
       (step) =>
         step &&
@@ -81,7 +79,7 @@ function getRecipeInput(body: unknown): RecipeInput {
         Boolean((step as RecipeInput["steps"][number]).description.trim()),
     )
   ) {
-    throw new Error("Recipe requires id, title, ingredients and steps");
+    throw new Error("Invalid recipe payload");
   }
   if (
     payload.imageUris !== undefined &&

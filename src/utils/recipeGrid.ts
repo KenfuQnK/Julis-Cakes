@@ -13,7 +13,6 @@ export type RecipeCardSizes = Partial<Record<string, RecipeCardSize>>;
 interface GridCard {
   recipe: Recipe;
   size: RecipeCardSize;
-  featured: boolean;
   row: number;
   col: number;
 }
@@ -27,7 +26,6 @@ interface GridBand {
 export function getRecipeGridBands(
   recipes: Recipe[],
   sizes: RecipeCardSizes,
-  showFeatured: boolean,
 ): GridBand[] {
   const cardSizes = recipes.map(({ id }) => sizes[id] ?? "square");
   const { positions } = packGrid(
@@ -40,7 +38,6 @@ export function getRecipeGridBands(
       ...position,
       recipe: recipes[index],
       size: cardSizes[index],
-      featured: showFeatured && index === 0,
     }))
     .sort((a, b) => a.row - b.row || a.col - b.col);
 

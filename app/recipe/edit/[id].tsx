@@ -103,7 +103,9 @@ export default function EditRecipeScreen() {
         className="flex-row items-center gap-3 px-5 pb-4"
       >
         <Pressable
-          onPress={() => router.back()}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/recipes-2")
+          }
           accessibilityRole="button"
           accessibilityLabel={t("recipes:accessibility.back")}
           className="h-11 w-11 items-center justify-center rounded-full bg-surface"

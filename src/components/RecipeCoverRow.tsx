@@ -14,13 +14,11 @@ import {
 interface RecipeCoverRowProps {
   recipe: Recipe;
   width: number;
-  featured: boolean;
 }
 
 export const RecipeCoverRow = memo(function RecipeCoverRow({
   recipe,
   width,
-  featured,
 }: RecipeCoverRowProps) {
   const router = useRouter();
   const settings = useRecipeCoversStore(
@@ -35,7 +33,6 @@ export const RecipeCoverRow = memo(function RecipeCoverRow({
       frame={{ width, height: getRecipeCoverHeight(width) }}
       imageSize={imageSize}
       settings={settings}
-      featured={featured}
       onOpen={() =>
         router.push({ pathname: "/recipe/[id]", params: { id: recipe.id } })
       }

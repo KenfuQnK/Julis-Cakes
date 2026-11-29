@@ -18,7 +18,6 @@ describe("getRecipeGridBands", () => {
     const bands = getRecipeGridBands(
       recipes,
       { a: "vertical", b: "horizontal", d: "vertical" },
-      true,
     );
     const positions = bands.flatMap(({ cards }) =>
       cards.map(({ recipe, size, row, col }) => [recipe.id, size, row, col]),
@@ -49,28 +48,23 @@ describe("getRecipeGridBands", () => {
   it("recoloca las tarjetas al filtrar, cambiar el tamaño y eliminar", () => {
     const favorites = recipes.filter(({ isFavorite }) => isFavorite);
     const sizes = { b: "horizontal", d: "vertical" } as const;
-    const filtered = getRecipeGridBands(favorites, sizes, false);
+    const filtered = getRecipeGridBands(favorites, sizes);
     expect(filtered.map(({ rows }) => rows)).toEqual([1, 2]);
-    expect(
-      filtered.flatMap(({ cards }) => cards).some(({ featured }) => featured),
-    ).toBe(false);
     const resized = getRecipeGridBands(
       favorites,
       { ...sizes, b: "square" },
-      false,
     );
     expect(resized).toHaveLength(1);
     expect(resized[0].cards.map(({ col }) => col)).toEqual([0, 1]);
     const afterDelete = getRecipeGridBands(
       favorites.filter(({ id }) => id !== "b"),
       sizes,
-      false,
     );
     expect(afterDelete[0].cards[0]).toMatchObject({
       row: 0,
       col: 0,
       size: "vertical",
     });
-    expect(getRecipeGridBands([], sizes, false)).toEqual([]);
+    expect(getRecipeGridBands([], sizes)).toEqual([]);
   });
 });

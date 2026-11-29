@@ -94,8 +94,8 @@ export function MyRecipesScreen({ covers = false }: MyRecipesScreenProps) {
     () =>
       covers
         ? []
-        : getRecipeGridBands(filteredRecipes, sizes, !hasSearchFilters),
-    [covers, filteredRecipes, hasSearchFilters, sizes],
+        : getRecipeGridBands(filteredRecipes, sizes),
+    [covers, filteredRecipes, sizes],
   );
   const cellSize = Math.max(0, (gridWidth - GRID_GAP) / 2);
   const step = cellSize + GRID_GAP;
@@ -128,7 +128,7 @@ export function MyRecipesScreen({ covers = false }: MyRecipesScreenProps) {
           "cards" in band ? (
             <View style={{ height: band.rows * step }}>
               {cellSize > 0 &&
-                band.cards.map(({ recipe, size, featured, row, col }) => {
+                band.cards.map(({ recipe, size, row, col }) => {
                   const { colSpan, rowSpan } = RECIPE_CARD_SIZES[size];
                   const params = { id: recipe.id };
                   return (
@@ -145,7 +145,6 @@ export function MyRecipesScreen({ covers = false }: MyRecipesScreenProps) {
                       <CollectionRecipeCard
                         recipe={recipe}
                         size={size}
-                        featured={featured}
                         onOpen={() =>
                           router.push({ pathname: "/recipe/[id]", params })
                         }
@@ -161,7 +160,6 @@ export function MyRecipesScreen({ covers = false }: MyRecipesScreenProps) {
             <RecipeCoverRow
               recipe={band}
               width={width}
-              featured={index === 0 && !hasSearchFilters}
             />
           )
         }

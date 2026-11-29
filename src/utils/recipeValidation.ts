@@ -2,35 +2,26 @@ import type { RecipeDraft } from "@/src/types/recipe";
 
 export type RecipeValidationKey =
   | "nameRequired"
-  | "ingredientsRequired"
-  | "stepsRequired"
   | "positiveTime"
   | "positiveServings"
   | "ingredientNameRequired"
-  | "ingredientAmountRequired"
-  | "stepDescriptionRequired";
+  | "ingredientAmountRequired";
 
 export interface RecipeValidationErrors {
   title?: RecipeValidationKey;
-  ingredients?: RecipeValidationKey;
-  steps?: RecipeValidationKey;
   totalTimeMinutes?: RecipeValidationKey;
   servings?: RecipeValidationKey;
   ingredientIds: Record<
     string,
     { name?: RecipeValidationKey; amount?: RecipeValidationKey }
   >;
-  stepIds: Record<string, { description?: RecipeValidationKey }>;
 }
 
 export function validateRecipeDraft(
   draft: RecipeDraft,
 ): RecipeValidationErrors {
-  const errors: RecipeValidationErrors = { ingredientIds: {}, stepIds: {} };
+  const errors: RecipeValidationErrors = { ingredientIds: {} };
   if (!draft.title.trim()) errors.title = "nameRequired";
-  if (!draft.ingredients.length) errors.ingredients = "ingredientsRequired";
-  if (!draft.steps.length) errors.steps = "stepsRequired";
-
   if (draft.totalTimeMinutes && Number(draft.totalTimeMinutes) <= 0) {
     errors.totalTimeMinutes = "positiveTime";
   }
@@ -38,6 +29,7 @@ export function validateRecipeDraft(
     errors.servings = "positiveServings";
 
   draft.ingredients.forEach((item) => {
+    if (!item.name.trim() && !item.amount.trim()) return;
     const itemErrors: {
       name?: RecipeValidationKey;
       amount?: RecipeValidationKey;
@@ -48,11 +40,6 @@ export function validateRecipeDraft(
       errors.ingredientIds[item.id] = itemErrors;
   });
 
-  draft.steps.forEach((item) => {
-    if (!item.description.trim())
-      errors.stepIds[item.id] = { description: "stepDescriptionRequired" };
-  });
-
   return errors;
 }
 
@@ -61,11 +48,8 @@ export function hasRecipeValidationErrors(
 ): boolean {
   return Boolean(
     errors.title ||
-    errors.ingredients ||
-    errors.steps ||
     errors.totalTimeMinutes ||
     errors.servings ||
-    Object.keys(errors.ingredientIds).length ||
-    Object.keys(errors.stepIds).length,
+    Object.keys(errors.ingredientIds).length
   );
 }

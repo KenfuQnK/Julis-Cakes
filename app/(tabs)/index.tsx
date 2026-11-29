@@ -8,7 +8,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CategoryChip } from "@/src/components/CategoryChip";
 import { Button } from "@/src/components/Button";
 import { RecipeCard } from "@/src/components/RecipeCard";
-import { RecipeHeroCard } from "@/src/components/RecipeHeroCard";
 import { SearchInput } from "@/src/components/SearchInput";
 import { SectionHeader } from "@/src/components/SectionHeader";
 import { Colors } from "@/src/constants/Colors";
@@ -31,7 +30,6 @@ export default function Home() {
     selectedCategory === "all"
       ? recipes
       : recipes.filter((recipe) => recipe.category === selectedCategory);
-  const featuredRecipe = filteredRecipes[0] ?? recipes[0];
   const categories: (RecipeCategory | "all")[] = [
     "all",
     "desserts",
@@ -113,21 +111,6 @@ export default function Home() {
               ))}
             </View>
           </ScrollView>
-
-          {featuredRecipe ? (
-            <View className="mt-8">
-              <SectionHeader title={t("recipes:home.featured")} />
-              <RecipeHeroCard
-                recipe={featuredRecipe}
-                onPress={() =>
-                  router.push({
-                    pathname: "/recipe/[id]",
-                    params: { id: featuredRecipe.id },
-                  })
-                }
-              />
-            </View>
-          ) : null}
 
           <View className="mt-8">
             <SectionHeader

@@ -10,9 +10,8 @@ import { useRecipesStore } from "@/src/stores/recipes.store";
 
 export default function RecipeCoverEditScreen() {
   const { t } = useTranslation(["recipes"]);
-  const { id, featured, fromEdit } = useLocalSearchParams<{
+  const { id, fromEdit } = useLocalSearchParams<{
     id: string;
-    featured?: string;
     fromEdit?: string;
   }>();
   const router = useRouter();
@@ -26,8 +25,14 @@ export default function RecipeCoverEditScreen() {
   const ready = useRecipeCoversStore((state) => state.ready);
   const load = useRecipeCoversStore((state) => state.load);
   const [loadError, setLoadError] = useState(false);
-  const close = () =>
-    fromEdit === "1" ? router.back() : router.dismissTo("/recipes-2");
+  const close = () => {
+    if (fromEdit === "1") {
+      if (router.canGoBack()) router.back();
+      else router.replace({ pathname: "/recipe/edit/[id]", params: { id } });
+      return;
+    }
+    router.dismissTo("/recipes-2");
+  };
 
   useEffect(() => {
     let active = true;
@@ -44,7 +49,6 @@ export default function RecipeCoverEditScreen() {
       <RecipeCoverEditor
         key={id}
         recipe={recipe}
-        featured={featured === "1"}
         initialSettings={settings}
         onClose={close}
       />

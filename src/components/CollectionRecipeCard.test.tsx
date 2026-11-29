@@ -53,13 +53,11 @@ describe("CollectionRecipeCard", () => {
       <CollectionRecipeCard
         recipe={recipe}
         size="square"
-        featured
         onOpen={onOpen}
         onResize={onResize}
       />,
     );
 
-    expect(screen.getByText("recipes:mine.featured")).toBeTruthy();
     fireEvent.press(
       screen.getByRole("button", {
         name: "recipes:accessibility.toggleFavoriteOff",
@@ -83,7 +81,6 @@ describe("CollectionRecipeCard", () => {
       <CollectionRecipeCard
         recipe={{ ...recipe, isUserCreated: false }}
         size="horizontal"
-        featured={false}
         onOpen={jest.fn()}
         onResize={onResize}
       />,

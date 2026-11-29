@@ -62,13 +62,10 @@ interface RecipeEditorProps {
 
 const ERROR_TRANSLATION_KEYS = {
   nameRequired: "recipes:validation.nameRequired",
-  ingredientsRequired: "recipes:validation.ingredientsRequired",
-  stepsRequired: "recipes:validation.stepsRequired",
   positiveTime: "recipes:validation.positiveTime",
   positiveServings: "recipes:validation.positiveServings",
   ingredientNameRequired: "recipes:validation.ingredientNameRequired",
   ingredientAmountRequired: "recipes:validation.ingredientAmountRequired",
-  stepDescriptionRequired: "recipes:validation.stepDescriptionRequired",
 } as const;
 
 function buildInitialDraft(recipe?: Recipe): RecipeDraft {
@@ -84,10 +81,8 @@ function buildInitialDraft(recipe?: Recipe): RecipeDraft {
     totalTimeMinutes: recipe?.totalTimeMinutes?.toString() ?? "",
     servings: recipe?.servings?.toString() ?? "",
     category: recipe?.category ?? "desserts",
-    ingredients: recipe?.ingredients ?? [
-      { id: "ingredient-1", name: "", amount: "" },
-    ],
-    steps: recipe?.steps ?? [{ id: "step-1", description: "" }],
+    ingredients: recipe?.ingredients ?? [],
+    steps: recipe?.steps ?? [],
   };
 }
 
@@ -173,7 +168,6 @@ export function RecipeEditor({
   );
   const [errors, setErrors] = useState<RecipeValidationErrors>({
     ingredientIds: {},
-    stepIds: {},
   });
   // Shown straight after picking, while the file is still on its way to the
   // bucket; draft image URLs only contain uploaded remote files.
@@ -267,7 +261,14 @@ export function RecipeEditor({
   const handleSave = () => {
     const nextErrors = validateRecipeDraft(draft);
     setErrors(nextErrors);
-    if (!hasRecipeValidationErrors(nextErrors)) onSave(draft);
+    if (!hasRecipeValidationErrors(nextErrors))
+      onSave({
+        ...draft,
+        ingredients: draft.ingredients.filter(
+          (item) => item.name.trim() && item.amount.trim(),
+        ),
+        steps: draft.steps.filter((item) => item.description.trim()),
+      });
   };
 
   const errorMessage = (key?: RecipeValidationKey) =>
@@ -491,9 +492,6 @@ export function RecipeEditor({
               {draft.ingredients.length}
             </Text>
           </View>
-          {errors.ingredients ? (
-            <ErrorText message={errorMessage(errors.ingredients)} />
-          ) : null}
           {draft.ingredients.map((item) => {
             const itemErrors = errors.ingredientIds[item.id];
             return (
@@ -564,11 +562,7 @@ export function RecipeEditor({
               {draft.steps.length}
             </Text>
           </View>
-          {errors.steps ? (
-            <ErrorText message={errorMessage(errors.steps)} />
-          ) : null}
           {draft.steps.map((item, index) => {
-            const itemError = errors.stepIds[item.id]?.description;
             return (
               <View key={item.id} className="mb-3 rounded-2xl bg-surface p-4">
                 <View className="mb-3 flex-row items-center justify-between">
@@ -615,12 +609,9 @@ export function RecipeEditor({
                   placeholderTextColor={Colors.muted}
                   multiline
                   accessibilityLabel={t("recipes:editor.stepDescription")}
-                  className={`min-h-[88px] rounded-xl border bg-background px-3 py-3 text-sm leading-5 text-foreground ${itemError ? "border-error" : "border-border"}`}
+                  className="min-h-[88px] rounded-xl border border-border bg-background px-3 py-3 text-sm leading-5 text-foreground"
                   textAlignVertical="top"
                 />
-                {itemError ? (
-                  <ErrorText message={errorMessage(itemError)} />
-                ) : null}
               </View>
             );
           })}

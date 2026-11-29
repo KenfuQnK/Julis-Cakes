@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -27,7 +26,6 @@ interface RecipeCoverProps {
   frame: CoverSize;
   imageSize?: CoverSize;
   settings: RecipeCoverSettings;
-  featured: boolean;
   onOpen?: () => void;
   onFavorite?: () => void;
 }
@@ -60,7 +58,6 @@ export function RecipeCover({
   frame,
   imageSize,
   settings,
-  featured,
   onOpen,
   onFavorite,
 }: RecipeCoverProps) {
@@ -148,14 +145,6 @@ export function RecipeCover({
         className={`absolute inset-y-0 justify-center gap-1.5 ${right ? "right-5 items-end" : "left-5 items-start"}`}
         style={{ width: "45%", pointerEvents: "none" }}
       >
-        {featured ? (
-          <View className="flex-row items-center gap-1 rounded-full bg-surface px-2 py-0.5">
-            <Ionicons name="star" size={11} color={Colors.rating} />
-            <Text numberOfLines={1} className="text-xs font-bold text-amber">
-              {t("recipes:mine.featured")}
-            </Text>
-          </View>
-        ) : null}
         <Text
           numberOfLines={4}
           className={`font-black tracking-tight text-white ${right ? "text-right" : "text-left"} ${frame.width >= 590 ? "text-3xl leading-8" : "text-[23px] leading-[24px]"}`}

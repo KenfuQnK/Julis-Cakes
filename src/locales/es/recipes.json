@@ -12,7 +12,6 @@
     "title": "Recetas que apetece repetir",
     "subtitle": "Cocina algo bonito hoy",
     "searchPlaceholder": "Buscar recetas o ingredientes…",
-    "featured": "Receta destacada",
     "popular": "Recetas populares",
     "categories": "Explora por categoría",
     "seeAll": "Ver todas",
@@ -120,7 +119,6 @@
     "emptyAllBody": "Crea una receta o marca una como favorita para verla aquí.",
     "searchPlaceholder": "Buscar en mis recetas…",
     "filters": "Filtrar por categoría",
-    "featured": "Destacada",
     "title": "Mis recetas",
     "created": "Creadas",
     "favorites": "Favoritas",
@@ -175,13 +173,10 @@
   },
   "validation": {
     "nameRequired": "Escribe un nombre para la receta.",
-    "ingredientsRequired": "Añade al menos un ingrediente.",
-    "stepsRequired": "Añade al menos un paso.",
     "positiveTime": "Introduce un tiempo mayor que cero.",
     "positiveServings": "Introduce un número de raciones mayor que cero.",
     "ingredientNameRequired": "Escribe el ingrediente.",
-    "ingredientAmountRequired": "Indica la cantidad.",
-    "stepDescriptionRequired": "Describe este paso."
+    "ingredientAmountRequired": "Indica la cantidad."
   },
   "accessibility": {
     "openSearch": "Abrir búsqueda",

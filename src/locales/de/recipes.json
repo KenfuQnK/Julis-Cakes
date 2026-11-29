@@ -12,7 +12,6 @@
     "title": "Rezepte zum Wiederholen",
     "subtitle": "Koch heute etwas Schönes",
     "searchPlaceholder": "Rezepte oder Zutaten suchen…",
-    "featured": "Rezept des Tages",
     "popular": "Beliebte Rezepte",
     "categories": "Nach Kategorie stöbern",
     "seeAll": "Alle ansehen",
@@ -120,7 +119,6 @@
     "emptyAllBody": "Erstelle ein Rezept oder markiere es als Favorit, damit es hier erscheint.",
     "searchPlaceholder": "Meine Rezepte durchsuchen…",
     "filters": "Nach Kategorie filtern",
-    "featured": "Empfohlen",
     "title": "Meine Rezepte",
     "created": "Erstellt",
     "favorites": "Favoriten",
@@ -175,13 +173,10 @@
   },
   "validation": {
     "nameRequired": "Gib dem Rezept einen Namen.",
-    "ingredientsRequired": "Füge mindestens eine Zutat hinzu.",
-    "stepsRequired": "Füge mindestens einen Schritt hinzu.",
     "positiveTime": "Gib eine Zeit größer als null ein.",
     "positiveServings": "Gib eine Portionszahl größer als null ein.",
     "ingredientNameRequired": "Gib die Zutat ein.",
-    "ingredientAmountRequired": "Gib die Menge ein.",
-    "stepDescriptionRequired": "Beschreibe diesen Schritt."
+    "ingredientAmountRequired": "Gib die Menge ein."
   },
   "accessibility": {
     "openSearch": "Suche öffnen",

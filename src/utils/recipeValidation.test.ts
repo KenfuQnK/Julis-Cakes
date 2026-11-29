@@ -23,7 +23,7 @@ describe("validateRecipeDraft", () => {
     );
   });
 
-  it("valida los mínimos y los números positivos", () => {
+  it("valida el nombre y los números positivos, permitiendo listas vacías", () => {
     const errors = validateRecipeDraft({
       ...validDraft,
       title: "",
@@ -32,8 +32,15 @@ describe("validateRecipeDraft", () => {
       steps: [],
     });
     expect(errors.title).toBe("nameRequired");
-    expect(errors.ingredients).toBe("ingredientsRequired");
-    expect(errors.steps).toBe("stepsRequired");
     expect(errors.totalTimeMinutes).toBe("positiveTime");
+  });
+
+  it("acepta una receta sin ingredientes ni pasos", () => {
+    const errors = validateRecipeDraft({
+      ...validDraft,
+      ingredients: [],
+      steps: [],
+    });
+    expect(hasRecipeValidationErrors(errors)).toBe(false);
   });
 });

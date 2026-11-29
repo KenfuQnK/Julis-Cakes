@@ -35,7 +35,6 @@ describe("portada de receta", () => {
         recipe={recipe}
         frame={{ width: 390, height: 120 }}
         settings={DEFAULT_RECIPE_COVER}
-        featured
         onOpen={onOpen}
         onFavorite={onFavorite}
       />,

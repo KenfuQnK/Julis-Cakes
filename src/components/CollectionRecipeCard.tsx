@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Image, Platform, Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -13,7 +12,6 @@ import type { RecipeCardSize } from "@/src/utils/recipeGrid";
 interface CollectionRecipeCardProps {
   recipe: Recipe;
   size: RecipeCardSize;
-  featured: boolean;
   onOpen: () => void;
   onResize: () => void;
 }
@@ -31,7 +29,6 @@ const categoryIcons: Record<
 export function CollectionRecipeCard({
   recipe,
   size,
-  featured,
   onOpen,
   onResize,
 }: CollectionRecipeCardProps) {
@@ -93,14 +90,6 @@ export function CollectionRecipeCard({
             className="absolute inset-x-0 bottom-0"
             style={{ width: "100%", height: 32 }}
           />
-          {featured ? (
-            <View className="absolute bottom-2 left-2 flex-row items-center gap-1 rounded-full bg-surface px-2 py-1">
-              <Ionicons name="star" size={12} color={Colors.rating} />
-              <Text className="text-xs font-bold text-amber">
-                {t("recipes:mine.featured")}
-              </Text>
-            </View>
-          ) : null}
         </View>
         <View className="min-w-0 justify-center gap-1 px-3 pb-2 pt-1">
           <Text
@@ -109,7 +98,7 @@ export function CollectionRecipeCard({
           >
             {title}
           </Text>
-          {!featured && category ? (
+          {category ? (
             <View
               className={`max-w-full flex-row items-center gap-1 self-start rounded-full px-2 py-0.5 ${healthy ? "bg-leaf-soft" : "bg-amber-soft"}`}
             >

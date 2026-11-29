@@ -98,14 +98,12 @@ function CoverStepControl({
 
 interface RecipeCoverEditorProps {
   recipe: Recipe;
-  featured: boolean;
   initialSettings?: RecipeCoverSettings;
   onClose: () => void;
 }
 
 export function RecipeCoverEditor({
   recipe,
-  featured,
   initialSettings,
   onClose,
 }: RecipeCoverEditorProps) {
@@ -278,7 +276,6 @@ export function RecipeCoverEditor({
               frame={frame}
               imageSize={imageSize}
               settings={settings}
-              featured={featured}
             />
           </View>
         </View>

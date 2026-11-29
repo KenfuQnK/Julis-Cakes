@@ -12,7 +12,6 @@
     "title": "Des recettes à refaire",
     "subtitle": "Cuisinez quelque chose de joli",
     "searchPlaceholder": "Rechercher des recettes ou ingrédients…",
-    "featured": "Recette à l'honneur",
     "popular": "Recettes populaires",
     "categories": "Explorer par catégorie",
     "seeAll": "Tout voir",
@@ -120,7 +119,6 @@
     "emptyAllBody": "Créez une recette ou ajoutez-en une aux favoris pour la retrouver ici.",
     "searchPlaceholder": "Rechercher dans mes recettes…",
     "filters": "Filtrer par catégorie",
-    "featured": "À l’honneur",
     "title": "Mes recettes",
     "created": "Créées",
     "favorites": "Favorites",
@@ -175,13 +173,10 @@
   },
   "validation": {
     "nameRequired": "Ajoutez un nom à la recette.",
-    "ingredientsRequired": "Ajoutez au moins un ingrédient.",
-    "stepsRequired": "Ajoutez au moins une étape.",
     "positiveTime": "Saisissez un temps supérieur à zéro.",
     "positiveServings": "Saisissez un nombre de portions supérieur à zéro.",
     "ingredientNameRequired": "Ajoutez l'ingrédient.",
-    "ingredientAmountRequired": "Ajoutez la quantité.",
-    "stepDescriptionRequired": "Décrivez cette étape."
+    "ingredientAmountRequired": "Ajoutez la quantité."
   },
   "accessibility": {
     "openSearch": "Ouvrir la recherche",
