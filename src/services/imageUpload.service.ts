@@ -52,12 +52,28 @@ async function prepareImage(image: PickedImage): Promise<string> {
 }
 
 export async function uploadRecipeImage(image: PickedImage): Promise<string> {
-  const localUri = await prepareImage(image);
-  const ticket = await requestApi<UploadTicket>("/api/uploads/sign", {
-    method: "POST",
-    body: JSON.stringify({ contentType: UPLOAD_CONTENT_TYPE }),
-  });
-  await putBinary(localUri, ticket.uploadUrl, ticket.headers);
-  log.info("Recipe image uploaded", { publicUrl: ticket.publicUrl });
-  return ticket.publicUrl;
+  let stage: "prepare_image" | "request_upload_ticket" | "upload_binary" =
+    "prepare_image";
+  try {
+    const localUri = await prepareImage(image);
+    stage = "request_upload_ticket";
+    const ticket = await requestApi<UploadTicket>("/api/uploads/sign", {
+      method: "POST",
+      body: JSON.stringify({ contentType: UPLOAD_CONTENT_TYPE }),
+    });
+    stage = "upload_binary";
+    await putBinary(localUri, ticket.uploadUrl, ticket.headers);
+    log.info("Recipe image uploaded");
+    return ticket.publicUrl;
+  } catch (error) {
+    const status =
+      error instanceof Error && /\((\d{3})\)$/.exec(error.message)?.[1];
+    log.error("Recipe image upload failed", {
+      stage,
+      ...(status
+        ? { httpStatus: Number(status) }
+        : { errorType: error instanceof Error ? error.name : typeof error }),
+    });
+    throw error;
+  }
 }

@@ -15,141 +15,146 @@ interface RecipesStore {
   initialized: boolean;
   error: string | null;
   initialize: () => Promise<void>;
+  refresh: () => Promise<void>;
   createRecipe: (recipe: Recipe) => Promise<void>;
   updateRecipe: (recipe: Recipe) => Promise<void>;
   deleteRecipe: (id: string) => Promise<void>;
   toggleFavorite: (id: string) => Promise<void>;
 }
 
-export const useRecipesStore = create<RecipesStore>((set, get) => ({
-  recipes: [],
-  isLoading: false,
-  isSyncing: false,
-  initialized: false,
-  error: null,
-  initialize: async () => {
-    if (get().initialized || get().isLoading) return;
-    set({ isLoading: true, error: null });
+export const useRecipesStore = create<RecipesStore>((set, get) => {
+  let queue = Promise.resolve();
+  let initialization: Promise<void> | undefined;
+  let refresh: Promise<void> | undefined;
+  let pendingWrites = 0;
+
+  function serialize(work: () => Promise<void>): Promise<void> {
+    const task = queue.then(work);
+    queue = task.catch(() => undefined);
+    return task;
+  }
+
+  async function refreshRecipes(): Promise<void> {
     try {
       const recipes = await recipesService.fetchRecipes();
       set({ recipes, initialized: true });
-      log.info("Recipes synchronized", { count: recipes.length });
     } catch (error) {
-      set({
-        error:
-          error instanceof Error ? error.message : "Unable to sync recipes",
+      log.warn("Could not refresh recipes", {
+        errorType: error instanceof Error ? error.name : typeof error,
       });
-      log.error("Recipe synchronization failed", {
-        message: error instanceof Error ? error.message : "unknown",
-      });
-    } finally {
-      set({ isLoading: false });
+      if (!get().initialized) throw error;
     }
-  },
-  createRecipe: async (recipe) => {
-    const previousRecipes = get().recipes;
-    set((state) => ({
-      recipes: [recipe, ...state.recipes],
-      isSyncing: true,
-      error: null,
-    }));
-    try {
-      await recipesService.createRecipe(recipe);
-      const recipes = await recipesService.fetchRecipes();
-      set({ recipes });
-      log.info("Recipe created and synchronized", { recipeId: recipe.id });
-    } catch (error) {
-      set({
-        recipes: previousRecipes,
-        error: error instanceof Error ? error.message : "Unable to save recipe",
-      });
-      log.error("Recipe creation failed", {
-        recipeId: recipe.id,
-        message: error instanceof Error ? error.message : "unknown",
-      });
-      throw error;
-    } finally {
-      set({ isSyncing: false });
-    }
-  },
-  updateRecipe: async (recipe) => {
-    const previousRecipes = get().recipes;
-    set((state) => ({
-      recipes: state.recipes.map((item) =>
-        item.id === recipe.id ? recipe : item,
-      ),
-      isSyncing: true,
-      error: null,
-    }));
-    try {
-      await recipesService.updateRecipe(recipe);
-      const recipes = await recipesService.fetchRecipes();
-      set({ recipes });
-    } catch (error) {
-      set({
-        recipes: previousRecipes,
-        error:
-          error instanceof Error ? error.message : "Unable to update recipe",
-      });
-      throw error;
-    } finally {
-      set({ isSyncing: false });
-    }
-  },
-  deleteRecipe: async (id) => {
-    const previousRecipes = get().recipes;
-    set({
-      recipes: previousRecipes.filter((item) => item.id !== id),
-      isSyncing: true,
-      error: null,
+  }
+
+  function write(work: () => Promise<void>): Promise<void> {
+    pendingWrites += 1;
+    set({ isSyncing: true });
+    return serialize(work).finally(() => {
+      pendingWrites -= 1;
+      if (!pendingWrites) set({ isSyncing: false });
     });
+  }
+
+  async function save(
+    nextRecipes: Recipe[],
+    persist: () => Promise<void>,
+    fallbackError: string,
+  ): Promise<void> {
+    const previousRecipes = get().recipes;
+    set({ recipes: nextRecipes, error: null });
     try {
-      await recipesService.deleteRecipe(id);
-      const recipes = await recipesService.fetchRecipes();
-      set({ recipes });
-      useRecipeCardSizesStore.getState().removeSize(id);
-      void useRecipeCoversStore
-        .getState()
-        .save(id)
-        .catch(() => {
-          log.warn("Could not remove the local recipe cover", { recipeId: id });
+      await persist();
+    } catch (error) {
+      set({
+        recipes: previousRecipes,
+        error: error instanceof Error ? error.message : fallbackError,
+      });
+      throw error;
+    }
+    // A failed read after a successful write must never roll back the committed change.
+    await refreshRecipes().catch(() => undefined);
+  }
+
+  return {
+    recipes: [],
+    isLoading: false,
+    isSyncing: false,
+    initialized: false,
+    error: null,
+    initialize: () => {
+      if (get().initialized) return Promise.resolve();
+      if (initialization) return initialization;
+      set({ isLoading: true, error: null });
+      initialization = serialize(refreshRecipes)
+        .catch((error: unknown) => {
+          set({
+            error:
+              error instanceof Error ? error.message : "Unable to sync recipes",
+          });
+        })
+        .finally(() => {
+          initialization = undefined;
+          set({ isLoading: false });
         });
-    } catch (error) {
-      set({
-        recipes: previousRecipes,
-        error:
-          error instanceof Error ? error.message : "Unable to delete recipe",
+      return initialization;
+    },
+    refresh: () => {
+      if (!get().initialized) return get().initialize();
+      refresh ??= serialize(refreshRecipes).finally(() => {
+        refresh = undefined;
       });
-      throw error;
-    } finally {
-      set({ isSyncing: false });
-    }
-  },
-  toggleFavorite: async (id) => {
-    const previousRecipes = get().recipes;
-    const recipe = previousRecipes.find((item) => item.id === id);
-    if (!recipe) return;
-    const isFavorite = !recipe.isFavorite;
-    set({
-      recipes: previousRecipes.map((item) =>
-        item.id === id ? { ...item, isFavorite } : item,
+      return refresh;
+    },
+    createRecipe: (recipe) =>
+      write(() =>
+        save(
+          [recipe, ...get().recipes],
+          () => recipesService.createRecipe(recipe),
+          "Unable to save recipe",
+        ),
       ),
-      isSyncing: true,
-      error: null,
-    });
-    try {
-      await recipesService.setFavorite(id, isFavorite);
-      const recipes = await recipesService.fetchRecipes();
-      set({ recipes });
-    } catch (error) {
-      set({
-        recipes: previousRecipes,
-        error:
-          error instanceof Error ? error.message : "Unable to update favorite",
-      });
-      throw error;
-    } finally {
-      set({ isSyncing: false });
-    }
-  },
-}));
+    updateRecipe: (recipe) =>
+      write(() =>
+        save(
+          get().recipes.map((item) =>
+            item.id === recipe.id
+              ? { ...recipe, isFavorite: item.isFavorite }
+              : item,
+          ),
+          () => recipesService.updateRecipe(recipe),
+          "Unable to update recipe",
+        ),
+      ),
+    deleteRecipe: (id) =>
+      write(async () => {
+        await save(
+          get().recipes.filter((item) => item.id !== id),
+          () => recipesService.deleteRecipe(id),
+          "Unable to delete recipe",
+        );
+        useRecipeCardSizesStore.getState().removeSize(id);
+        void useRecipeCoversStore
+          .getState()
+          .save(id)
+          .catch(() => {
+            log.warn("Could not remove the local recipe cover", {
+              recipeId: id,
+            });
+          });
+      }),
+    toggleFavorite: (id) =>
+      write(async () => {
+        const recipes = get().recipes;
+        const recipe = recipes.find((item) => item.id === id);
+        if (!recipe) return;
+        const isFavorite = !recipe.isFavorite;
+        await save(
+          recipes.map((item) =>
+            item.id === id ? { ...item, isFavorite } : item,
+          ),
+          () => recipesService.setFavorite(id, isFavorite),
+          "Unable to update favorite",
+        );
+      }),
+  };
+});

@@ -50,7 +50,10 @@ const redactPayload = (payload: LogPayload): LogPayload => {
 
   const sensitiveKeys = [
     "prompt",
-    "messages",
+    "message",
+    "answer",
+    "authorization",
+    "credential",
     "history",
     "content",
     "response",

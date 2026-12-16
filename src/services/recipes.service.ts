@@ -5,20 +5,37 @@ import { Platform } from "react-native";
 import type { Recipe } from "@/src/types/recipe";
 import { createLogger } from "@/src/utils/logger";
 
-const CLIENT_SCOPE_KEY = "@julis_cakes_client_scope";
+const INSTALLATION_KEY = "@julis_cakes_installation_credential";
 const log = createLogger("RecipesAPIClient");
-let cachedScopeKey: string | undefined;
+let installationCredential: Promise<string> | undefined;
 
-function createScopeKey(): string {
-  return `client-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+async function loadInstallationCredential(): Promise<string> {
+  const stored = await AsyncStorage.getItem(INSTALLATION_KEY);
+  if (stored) return stored;
+
+  const response = await fetch(`${getApiBaseUrl()}/api/installations`, {
+    method: "POST",
+  });
+  if (!response.ok)
+    throw new Error(`Recipes API request failed (${response.status})`);
+  const result = (await response.json()) as { credential?: string };
+  if (!result.credential || !/^[A-Za-z0-9_-]{43}$/.test(result.credential)) {
+    throw new Error("Unable to register this installation");
+  }
+  await AsyncStorage.setItem(INSTALLATION_KEY, result.credential);
+  return result.credential;
 }
 
-async function getScopeKey(): Promise<string> {
-  if (cachedScopeKey) return cachedScopeKey;
-  const stored = await AsyncStorage.getItem(CLIENT_SCOPE_KEY);
-  cachedScopeKey = stored ?? createScopeKey();
-  if (!stored) await AsyncStorage.setItem(CLIENT_SCOPE_KEY, cachedScopeKey);
-  return cachedScopeKey;
+function getInstallationCredential(): Promise<string> {
+  installationCredential ??= (
+    Platform.OS === "web" && typeof navigator !== "undefined" && navigator.locks
+      ? navigator.locks.request(INSTALLATION_KEY, loadInstallationCredential)
+      : loadInstallationCredential()
+  ).catch((error: unknown) => {
+    installationCredential = undefined;
+    throw error;
+  });
+  return installationCredential;
 }
 
 /**
@@ -57,15 +74,15 @@ export async function requestApi<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  const scopeKey = await getScopeKey();
+  const credential = await getInstallationCredential();
   const url = `${getApiBaseUrl()}${path}`;
   try {
     const response = await fetch(url, {
       ...init,
       headers: {
         "Content-Type": "application/json",
-        "x-julis-client-id": scopeKey,
         ...(init?.headers ?? {}),
+        Authorization: `Bearer ${credential}`,
       },
     });
 
@@ -85,7 +102,16 @@ export async function requestApi<T>(
 }
 
 export async function fetchRecipes(): Promise<Recipe[]> {
-  return requestApi<Recipe[]>("/api/recipes");
+  const recipes: Recipe[] = [];
+  let cursor: string | null = null;
+  do {
+    const query: string = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+    const page: { recipes: Recipe[]; nextCursor: string | null } =
+      await requestApi(`/api/recipes${query}`);
+    recipes.push(...page.recipes);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return recipes;
 }
 
 export async function createRecipe(recipe: Recipe): Promise<void> {

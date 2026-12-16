@@ -86,4 +86,36 @@ describe("useRecipesStore", () => {
     expect(useRecipesStore.getState().recipes).toEqual([]);
     expect(useRecipesStore.getState().error).toBe("API unavailable");
   });
+
+  it("mantiene los cambios confirmados aunque fallen una escritura anterior y la recarga", async () => {
+    let rejectCreate!: (error: Error) => void;
+    jest.mocked(recipesService.createRecipe).mockReturnValueOnce(
+      new Promise<void>((_resolve, reject) => {
+        rejectCreate = reject;
+      }),
+    );
+    jest
+      .mocked(recipesService.fetchRecipes)
+      .mockRejectedValueOnce(new Error("Read unavailable"));
+    useRecipesStore.setState({ recipes: [recipe], initialized: true });
+
+    const creation = useRecipesStore
+      .getState()
+      .createRecipe({ ...recipe, id: "another-recipe" });
+    const failed = expect(creation).rejects.toThrow("Write unavailable");
+    const favorite = useRecipesStore.getState().toggleFavorite(recipe.id);
+    await Promise.resolve();
+    expect(recipesService.setFavorite).not.toHaveBeenCalled();
+    expect(useRecipesStore.getState().isSyncing).toBe(true);
+
+    rejectCreate(new Error("Write unavailable"));
+    await failed;
+    await favorite;
+
+    expect(recipesService.setFavorite).toHaveBeenCalledWith(recipe.id, true);
+    expect(useRecipesStore.getState().recipes).toEqual([
+      { ...recipe, isFavorite: true },
+    ]);
+    expect(useRecipesStore.getState().isSyncing).toBe(false);
+  });
 });

@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
+
+import type { RecipeCategory } from "../src/types/recipe";
 
 import { getPool, withTransaction } from "./db";
 
-type RecipeCategory = "desserts" | "healthy" | "quick" | "airFryer";
+import { HttpError } from "./access";
 
 export interface RecipeIngredientInput {
   id: string;
@@ -50,6 +53,7 @@ interface RecipeRow {
   created_at: Date;
   updated_at: Date;
   is_favorite: boolean;
+  page_timestamp: string;
 }
 
 interface IngredientRow {
@@ -85,7 +89,6 @@ function toRecipeRecord(
   images: RecipeImageRow[],
 ): RecipeRecord {
   const imageUris = images
-    .filter((item) => item.recipe_id === row.id)
     .sort((a, b) => a.sort_order - b.sort_order)
     .map((item) => item.image_uri)
     .filter(
@@ -105,7 +108,6 @@ function toRecipeRecord(
     servings: row.servings ?? undefined,
     category: row.category ?? undefined,
     ingredients: ingredients
-      .filter((item) => item.recipe_id === row.id)
       .sort((a, b) => a.sort_order - b.sort_order)
       .map((item) => ({
         id: item.id,
@@ -114,7 +116,6 @@ function toRecipeRecord(
         imageUri: item.image_uri ?? undefined,
       })),
     steps: steps
-      .filter((item) => item.recipe_id === row.id)
       .sort((a, b) => a.step_number - b.step_number)
       .map((item) => ({
         id: item.id,
@@ -147,12 +148,12 @@ async function ensureScopeLists(
   );
 }
 
-async function insertRecipeGraph(
+async function insertRecipe(
   client: PoolClient,
   recipe: RecipeInput,
   scopeKey: string,
-): Promise<void> {
-  await client.query(
+): Promise<boolean> {
+  const result = await client.query(
     `INSERT INTO recipes (
       id, title, description, image_uri, total_time_minutes, servings, category,
       is_user_created, created_by_scope
@@ -171,17 +172,17 @@ async function insertRecipeGraph(
     ],
   );
 
-  const recipeExists = await client.query<{ id: string }>(
-    "SELECT id FROM recipes WHERE id = $1",
-    [recipe.id],
-  );
-  if (!recipeExists.rowCount) throw new Error("Recipe could not be created");
+  return result.rowCount !== 0;
+}
 
+async function insertRecipeChildren(
+  client: PoolClient,
+  recipe: RecipeInput,
+): Promise<void> {
   for (const [index, item] of recipe.ingredients.entries()) {
     await client.query(
       `INSERT INTO recipe_ingredients (id, recipe_id, name, amount, image_uri, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (id) DO NOTHING`,
+       VALUES ($1, $2, $3, $4, $5, $6)`,
       [
         item.id,
         recipe.id,
@@ -196,8 +197,7 @@ async function insertRecipeGraph(
   for (const [index, item] of recipe.steps.entries()) {
     await client.query(
       `INSERT INTO recipe_steps (id, recipe_id, title, description, image_uri, step_number)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (id) DO NOTHING`,
+       VALUES ($1, $2, $3, $4, $5, $6)`,
       [
         item.id,
         recipe.id,
@@ -220,8 +220,7 @@ async function insertRecipeGraph(
     const isCover = imageUri === recipe.imageUri;
     await client.query(
       `INSERT INTO recipe_images (id, recipe_id, image_uri, image_kind, sort_order)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (id) DO NOTHING`,
+       VALUES ($1, $2, $3, $4, $5)`,
       [
         isCover ? `${recipe.id}-cover` : `${recipe.id}-gallery-${index}`,
         recipe.id,
@@ -254,41 +253,97 @@ async function replaceRecipeChildren(
   await client.query("DELETE FROM recipe_images WHERE recipe_id = $1", [
     recipe.id,
   ]);
-  await insertRecipeGraph(client, { ...recipe, imageUris }, "unused");
+  await insertRecipeChildren(client, { ...recipe, imageUris });
 }
 
-export async function getRecipes(scopeKey: string): Promise<RecipeRecord[]> {
-  const pool = getPool();
-  await pool.query(
-    `INSERT INTO recipe_lists (id, scope_key, name, list_type)
-     VALUES ($1, $2, 'Mis recetas', 'created'), ($3, $2, 'Favoritas', 'favorites')
-     ON CONFLICT (scope_key, list_type) DO NOTHING`,
-    [`${scopeKey}-created`, scopeKey, `${scopeKey}-favorites`],
-  );
-  const recipes = await pool.query<RecipeRow>(
-    `SELECT r.*, EXISTS(
-      SELECT 1 FROM recipe_favorites f WHERE f.recipe_id = r.id AND f.scope_key = $1
-    ) AS is_favorite
-    FROM recipes r
-    WHERE r.is_user_created = FALSE OR r.created_by_scope = $1
-    ORDER BY r.created_at DESC, r.id`,
-    [scopeKey],
-  );
-  const ingredients = await pool.query<IngredientRow>(
-    "SELECT * FROM recipe_ingredients WHERE recipe_id = ANY($1) ORDER BY sort_order",
-    [recipes.rows.map((recipe) => recipe.id)],
-  );
-  const steps = await pool.query<StepRow>(
-    "SELECT * FROM recipe_steps WHERE recipe_id = ANY($1) ORDER BY step_number",
-    [recipes.rows.map((recipe) => recipe.id)],
-  );
-  const images = await pool.query<RecipeImageRow>(
-    "SELECT * FROM recipe_images WHERE recipe_id = ANY($1) ORDER BY sort_order",
-    [recipes.rows.map((recipe) => recipe.id)],
-  );
-  return recipes.rows.map((row) =>
-    toRecipeRecord(row, ingredients.rows, steps.rows, images.rows),
-  );
+const PAGE_SIZE = 50;
+
+function groupByRecipe<T extends { recipe_id: string }>(
+  rows: T[],
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(row.recipe_id);
+    if (group) group.push(row);
+    else groups.set(row.recipe_id, [row]);
+  }
+  return groups;
+}
+
+export async function getRecipePage(
+  scopeKey: string,
+  cursor?: string,
+  { limit = PAGE_SIZE, mention }: { limit?: number; mention?: string } = {},
+) {
+  const separator = cursor?.indexOf("|") ?? -1;
+  const timestamp = separator > 0 ? cursor?.slice(0, separator) : undefined;
+  const id = separator > 0 ? cursor?.slice(separator + 1) : undefined;
+  if (cursor !== undefined) {
+    if (
+      !timestamp ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(timestamp) ||
+      !id ||
+      id.length > 100 ||
+      id.includes("\0")
+    ) {
+      throw new HttpError(400, "Invalid recipe cursor");
+    }
+    const millis = timestamp.slice(0, 23) + "Z";
+    const date = new Date(millis);
+    if (
+      !Number.isFinite(date.getTime()) ||
+      date.toISOString() !== millis ||
+      date.getUTCFullYear() === 0
+    ) {
+      throw new HttpError(400, "Invalid recipe cursor");
+    }
+  }
+  return withTransaction(async (client) => {
+    await client.query(
+      "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
+    );
+    const result = await client.query<RecipeRow>(
+      `SELECT r.*, to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS page_timestamp,
+        EXISTS(SELECT 1 FROM recipe_favorites f WHERE f.recipe_id = r.id AND f.scope_key = $1) AS is_favorite
+       FROM recipes r
+       WHERE (r.is_user_created = FALSE OR r.created_by_scope = $1)
+         AND ($2::timestamptz IS NULL OR r.created_at < $2 OR (r.created_at = $2 AND r.id > $3))
+         AND ($5::text IS NULL OR strpos(lower($5), lower(r.title)) > 0)
+       ORDER BY r.created_at DESC, r.id LIMIT $4`,
+      [scopeKey, timestamp ?? null, id ?? null, limit + 1, mention ?? null],
+    );
+    const rows = result.rows.slice(0, limit);
+    const last = rows.at(-1);
+    if (!last) return { recipes: [], nextCursor: null };
+    const ids = rows.map((row) => row.id);
+    const ingredients = await client.query<IngredientRow>(
+      "SELECT * FROM recipe_ingredients WHERE recipe_id = ANY($1) ORDER BY sort_order",
+      [ids],
+    );
+    const steps = await client.query<StepRow>(
+      "SELECT * FROM recipe_steps WHERE recipe_id = ANY($1) ORDER BY step_number",
+      [ids],
+    );
+    const images = await client.query<RecipeImageRow>(
+      "SELECT * FROM recipe_images WHERE recipe_id = ANY($1) ORDER BY sort_order",
+      [ids],
+    );
+    const ingredientsByRecipe = groupByRecipe(ingredients.rows);
+    const stepsByRecipe = groupByRecipe(steps.rows);
+    const imagesByRecipe = groupByRecipe(images.rows);
+    return {
+      recipes: rows.map((row) =>
+        toRecipeRecord(
+          row,
+          ingredientsByRecipe.get(row.id) ?? [],
+          stepsByRecipe.get(row.id) ?? [],
+          imagesByRecipe.get(row.id) ?? [],
+        ),
+      ),
+      nextCursor:
+        result.rows.length > limit ? `${last.page_timestamp}|${last.id}` : null,
+    };
+  });
 }
 
 export async function createRecipe(
@@ -297,7 +352,16 @@ export async function createRecipe(
 ): Promise<void> {
   await withTransaction(async (client) => {
     await ensureScopeLists(client, scopeKey);
-    await insertRecipeGraph(client, recipe, scopeKey);
+    if (!(await insertRecipe(client, recipe, scopeKey))) {
+      const owned = await client.query(
+        "SELECT id FROM recipes WHERE id = $1 AND is_user_created AND created_by_scope = $2",
+        [recipe.id, scopeKey],
+      );
+      if (!owned.rowCount)
+        throw new HttpError(409, "Recipe could not be created");
+      return;
+    }
+    await insertRecipeChildren(client, recipe);
     if (recipe.isUserCreated) {
       await client.query(
         `INSERT INTO recipe_list_items (list_id, recipe_id)
@@ -328,8 +392,7 @@ export async function updateRecipe(
         scopeKey,
       ],
     );
-    if (!result.rowCount)
-      throw new Error("Recipe not found or not owned by this installation");
+    if (!result.rowCount) throw new HttpError(404, "Recipe not found");
     await replaceRecipeChildren(client, recipe);
   });
 }
@@ -342,8 +405,7 @@ export async function deleteRecipe(
     "DELETE FROM recipes WHERE id = $1 AND is_user_created = TRUE AND created_by_scope = $2",
     [recipeId, scopeKey],
   );
-  if (!result.rowCount)
-    throw new Error("Recipe not found or not owned by this installation");
+  if (!result.rowCount) throw new HttpError(404, "Recipe not found");
 }
 
 export async function setFavorite(
@@ -352,6 +414,11 @@ export async function setFavorite(
   isFavorite: boolean,
 ): Promise<void> {
   await withTransaction(async (client) => {
+    const visible = await client.query(
+      "SELECT id FROM recipes WHERE id = $1 AND (NOT is_user_created OR created_by_scope = $2) FOR KEY SHARE",
+      [recipeId, scopeKey],
+    );
+    if (!visible.rowCount) throw new HttpError(404, "Recipe not found");
     await ensureScopeLists(client, scopeKey);
     if (isFavorite) {
       await client.query(
@@ -376,9 +443,21 @@ export async function setFavorite(
 }
 
 export async function seedRecipes(recipes: RecipeInput[]): Promise<void> {
+  const version = createHash("sha256")
+    .update(JSON.stringify(recipes))
+    .digest("hex");
   await withTransaction(async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(106117, 2)");
+    const current = await client.query<{ version: string }>(
+      "SELECT version FROM recipe_catalog_version",
+    );
+    if (current.rows[0]?.version === version) return;
     for (const recipe of recipes) {
-      await client.query(
+      if (await insertRecipe(client, recipe, "seed")) {
+        await insertRecipeChildren(client, recipe);
+        continue;
+      }
+      const updated = await client.query(
         `UPDATE recipes SET title = $1, description = $2, image_uri = $3,
          total_time_minutes = $4, servings = $5, category = $6, updated_at = NOW()
          WHERE id = $7 AND is_user_created = FALSE`,
@@ -392,8 +471,12 @@ export async function seedRecipes(recipes: RecipeInput[]): Promise<void> {
           recipe.id,
         ],
       );
-      await replaceRecipeChildren(client, recipe);
-      await insertRecipeGraph(client, recipe, "seed");
+      if (updated.rowCount) await replaceRecipeChildren(client, recipe);
     }
+    await client.query(
+      `INSERT INTO recipe_catalog_version (singleton, version) VALUES (TRUE, $1)
+       ON CONFLICT (singleton) DO UPDATE SET version = EXCLUDED.version`,
+      [version],
+    );
   });
 }

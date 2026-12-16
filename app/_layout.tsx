@@ -3,6 +3,7 @@ import { initializeLanguagePreference } from "@/src/utils/i18n";
 
 import { Stack } from "expo-router";
 import { useEffect } from "react";
+import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -16,11 +17,28 @@ export const unstable_settings = {
 
 export default function RootLayout() {
   const initializeRecipes = useRecipesStore((state) => state.initialize);
+  const refreshRecipes = useRecipesStore((state) => state.refresh);
 
   useEffect(() => {
     void initializeLanguagePreference();
     void initializeRecipes();
-  }, [initializeRecipes]);
+    let lastRefresh = Date.now();
+    const refreshIfNeeded = () => {
+      // Private photo links expire after a day. Renew well before then, including
+      // when a browser tab or mobile app returns from being suspended.
+      if (Date.now() - lastRefresh < 60 * 60 * 1000) return;
+      lastRefresh = Date.now();
+      void refreshRecipes();
+    };
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshIfNeeded();
+    });
+    const timer = setInterval(refreshIfNeeded, 60 * 60 * 1000);
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, [initializeRecipes, refreshRecipes]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

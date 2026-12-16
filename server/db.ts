@@ -21,12 +21,17 @@ export function getPool(): Pool {
   if (!connectionString)
     throw new Error("DATABASE_URL is required by the API server");
 
+  const url = new URL(connectionString);
+  const allowLocalPlaintext =
+    process.env.NODE_ENV !== "production" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+    url.searchParams.get("sslmode") === "disable";
   pool = new Pool({
     connectionString: normalizeConnectionString(connectionString),
     max: 10,
     connectionTimeoutMillis: 10_000,
     idleTimeoutMillis: 30_000,
-    ssl: { rejectUnauthorized: true },
+    ssl: allowLocalPlaintext ? false : { rejectUnauthorized: true },
   });
 
   pool.on("error", (error) =>
@@ -57,11 +62,25 @@ export async function runMigrations(): Promise<void> {
   const files = (await readdir(migrationsDir)).filter((file) =>
     file.endsWith(".sql"),
   );
-  // Filenames are zero-padded (001_, 002_, ...) so lexical order is run order.
-  for (const file of files.sort()) {
-    const migration = await readFile(path.join(migrationsDir, file), "utf8");
-    await getPool().query(migration);
-    log.debug("Migration applied", { file });
-  }
+  await withTransaction(async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(106117, 1)");
+    await client.query(`CREATE TABLE IF NOT EXISTS recipe_schema_migrations (
+      filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+    const applied = await client.query<{ filename: string }>(
+      "SELECT filename FROM recipe_schema_migrations",
+    );
+    const appliedFiles = new Set(applied.rows.map((row) => row.filename));
+    // Historical migrations are safe to apply once to existing installations.
+    for (const file of files.sort()) {
+      if (appliedFiles.has(file)) continue;
+      const migration = await readFile(path.join(migrationsDir, file), "utf8");
+      await client.query(migration);
+      await client.query(
+        "INSERT INTO recipe_schema_migrations (filename) VALUES ($1)",
+        [file],
+      );
+    }
+  });
   log.info("Recipe schema ready", { migrations: files.length });
 }

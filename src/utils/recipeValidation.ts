@@ -17,15 +17,20 @@ export interface RecipeValidationErrors {
   >;
 }
 
+function isPositiveInteger(value: string): boolean {
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 && number <= 2_147_483_647;
+}
+
 export function validateRecipeDraft(
   draft: RecipeDraft,
 ): RecipeValidationErrors {
   const errors: RecipeValidationErrors = { ingredientIds: {} };
   if (!draft.title.trim()) errors.title = "nameRequired";
-  if (draft.totalTimeMinutes && Number(draft.totalTimeMinutes) <= 0) {
+  if (draft.totalTimeMinutes && !isPositiveInteger(draft.totalTimeMinutes)) {
     errors.totalTimeMinutes = "positiveTime";
   }
-  if (draft.servings && Number(draft.servings) <= 0)
+  if (draft.servings && !isPositiveInteger(draft.servings))
     errors.servings = "positiveServings";
 
   draft.ingredients.forEach((item) => {
@@ -50,6 +55,6 @@ export function hasRecipeValidationErrors(
     errors.title ||
     errors.totalTimeMinutes ||
     errors.servings ||
-    Object.keys(errors.ingredientIds).length
+    Object.keys(errors.ingredientIds).length,
   );
 }
